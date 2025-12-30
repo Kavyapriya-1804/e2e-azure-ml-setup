@@ -1,0 +1,99 @@
+$schema: https://azuremlschemas.azureedge.net/latest/schedule.schema.json
+name: iris-full-model-monitor
+display_name: Iris Full Monitoring (Drift + Performance)
+description: Daily data drift, prediction drift, data quality, performance monitoring
+
+trigger:
+  type: cron
+  expression: "0 3 * * *"  # Daily at 3:00 AM
+
+create_monitor:
+  compute:
+    instance_type: standard_e4s_v3
+    runtime_version: "3.3"
+  
+  monitoring_target:
+    ml_task: classification
+    endpoint_deployment_id: azureml:iris-endpoint-prod:iris-deployment
+
+  monitoring_signals:
+    # 1. DATA DRIFT (Prod inputs vs Training data)
+    data_drift:
+      type: data_drift
+      production_data:
+        data_context: model_inputs
+      reference_data:
+        input_data:
+          path: azureml:iris-training-data:1  # Your training MLTable
+          type: mltable
+        data_context: training
+      data_column_names:
+        target_column: species
+      features:
+        top_n_feature_importance: 4  # Monitor top 4 features
+      metric_thresholds:
+        numerical:
+          jensen_shannon_distance: 0.05  # Alert if >5%
+        categorical:
+          pearsons_chi_squared_test: 0.1  # Alert if >10%
+
+    # 2. PREDICTION DRIFT (Prod predictions vs baseline)
+    prediction_drift:
+      type: prediction_drift
+      production_data:
+        data_context: model_outputs
+      reference_data:
+        input_data:
+          path: azureml:iris-training-data:1
+          type: mltable
+        data_context: training
+      metric_thresholds:
+        categorical:
+          pearsons_chi_squared_test: 0.1  # Alert if predictions drift >10%
+
+    # 3. DATA QUALITY (Missing values, out-of-bounds)
+    data_quality:
+      type: data_quality
+      production_data:
+        data_context: model_inputs
+      reference_data:
+        input_data:
+          path: azureml:iris-training-data:1
+          type: mltable
+        data_context: training
+      features:
+        - sepal_length
+        - sepal_width
+        - petal_length
+        - petal_width
+      metric_thresholds:
+        numerical:
+          null_value_rate: 0.05        # Alert if >5% missing
+          out_of_bounds_rate: 0.03     # Alert if >3% out-of-range
+
+    # 4. MODEL PERFORMANCE (Accuracy, Precision vs Ground Truth)
+    model_performance:
+      type: model_performance
+      production_data:
+        data_column_names:
+          prediction: predicted_species  # From model_outputs
+          correlation_id: correlation_id
+      reference_data:
+        input_data:
+          path: azureml:iris-ground-truth:1  
+          type: mltable
+        data_column_names:
+          actual: species
+          correlation_id: correlation_id
+        data_context: actuals
+      metric_thresholds:
+        tabular_classification:
+          accuracy: 0.95        
+          precision: 0.90       
+
+  alert_notification:
+    emails:
+      - test@gmail.com
+
+  alert_enabled: true
+  

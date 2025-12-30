@@ -1,0 +1,23 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandComponent.schema.json
+name: train_model
+display_name: Train Model
+version: 1
+type: command
+inputs:
+  train_data:
+    type: mltable
+  test_data:
+    type: mltable
+outputs:
+  model_output:
+    type: mltable
+  test_report:
+    type: uri_folder
+code: ../scripts
+environment: azureml://registries/azureml/environments/lightgbm-3.3/versions/2
+command: >-
+  python train_model.py 
+  --train_data ${{inputs.train_data}}
+  --test_data ${{inputs.test_data}}
+  --model_output ${{outputs.model_output}}
+  --test_report ${{outputs.test_report}}

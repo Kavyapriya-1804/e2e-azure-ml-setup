@@ -1,0 +1,7 @@
+numpy
+pandas
+azure-ai-ml
+azure-identity
+scikit-learn
+joblib
+mlflow
